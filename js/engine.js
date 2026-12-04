@@ -403,19 +403,27 @@
    * view: { 'YYYY-MM': { cardId: { spent, manualTier: null|-1|i, hasData } } }  (model.perfView가 만듦)
    * 반환: { status: 'met'|'unmet'|'unknown'|'progress'|'none', tier, tiers, month, spent, minSpend, nextMinSpend, basis, manual }
    *  tier: 달성한 구간 번호 (-1 = 미달, null = 조건 없음/모름)
+   *  basis: prev(전월) | curr(당월) | prev3(직전 3개월 합계, 구간 금액도 3개월 합계)
    */
   function performanceStatus(card, view, month) {
     const tiers = sortedTiers(card);
     const basis = (card.requirement && card.requirement.basis) || 'prev';
-    const target = basis === 'prev' ? prevMonthKey(month) : month;
-    const rec = view && view[target] && view[target][card.id];
-    const spent = rec ? rec.spent || 0 : 0;
-    const base = { month: target, spent, tiers, basis, minSpend: tiers.length ? tiers[0].minSpend : 0 };
+    const target = basis === 'curr' ? month : prevMonthKey(month);
+    const months = basis === 'prev3' ? [target, prevMonthKey(target), prevMonthKey(prevMonthKey(target))] : [target];
+    const recs = months.map((m) => view && view[m] && view[m][card.id]).filter(Boolean);
+    const rec = view && view[target] && view[target][card.id]; // 직접 지정한 구간은 가장 최근 달 기록에
+    const spent = recs.reduce((s, r) => s + (r.spent || 0), 0);
+    const known = recs.filter((r) => r.hasData).length;
+    const base = { month: target, months, spent, tiers, basis, minSpend: tiers.length ? tiers[0].minSpend : 0 };
     if (!tiers.length) return Object.assign(base, { status: 'none', tier: null });
     let tier, manual = false;
     if (rec && rec.manualTier != null) { tier = Math.min(rec.manualTier, tiers.length - 1); manual = true; }
-    else if (!rec || !rec.hasData) return Object.assign(base, { status: 'unknown', tier: null, nextMinSpend: tiers[0].minSpend });
-    else { tier = -1; tiers.forEach((t, i) => { if (spent >= t.minSpend) tier = i; }); }
+    else if (!known) return Object.assign(base, { status: 'unknown', tier: null, nextMinSpend: tiers[0].minSpend });
+    else {
+      tier = -1; tiers.forEach((t, i) => { if (spent >= t.minSpend) tier = i; });
+      // 3개월 중 기록 없는 달이 있으면 합계가 모자랄 수 있음 → 미달 대신 '모름'
+      if (known < months.length && tier < 0) return Object.assign(base, { status: 'unknown', tier: null, nextMinSpend: tiers[0].minSpend, partial: true });
+    }
     const next = tiers[tier + 1];
     const status = tier >= 0 ? 'met' : basis === 'curr' && !manual ? 'progress' : 'unmet';
     return Object.assign(base, { status, tier, manual, nextMinSpend: next ? next.minSpend : null });

@@ -50,7 +50,7 @@
     let tiers = Array.isArray(req.tiers) ? req.tiers : [];
     if (!tiers.length && Number(req.minSpend) > 0) tiers = [{ minSpend: Number(req.minSpend), monthlyCap: null }]; // v1
     out.requirement = {
-      basis: req.basis === 'curr' ? 'curr' : 'prev',
+      basis: ['curr', 'prev3'].includes(req.basis) ? req.basis : 'prev',
       tiers: tiers
         .map((t) => ({ minSpend: Math.max(0, Number(t && t.minSpend) || 0), monthlyCap: numOrNull(t && t.monthlyCap) }))
         .filter((t) => t.minSpend > 0)

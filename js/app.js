@@ -31,13 +31,14 @@
   function perfBadge(p) {
     let label = PERF_LABEL[p.status];
     if (p.status === 'met' && p.tiers.length > 1) label = `실적 ${p.tier + 1}구간`;
-    const tip = p.tiers.length ? `${p.month} 기준 ${won(p.spent)} / 구간 ${p.tiers.map((t) => won(t.minSpend)).join(' · ')}${p.manual ? ' (직접 지정)' : ''}` : '';
+    const tip = p.tiers.length ? `${p.months && p.months.length > 1 ? p.months[2] + "~" + p.month + " 합계" : p.month + " 기준"} ${won(p.spent)} / 구간 ${p.tiers.map((t) => won(t.minSpend)).join(' · ')}${p.manual ? ' (직접 지정)' : ''}` : '';
     return `<span class="badge ${p.status}" title="${esc(tip)}">${label}</span>`;
   }
+  const basisLabel = (c) => ({ curr: '당월', prev3: '직전 3개월 합계' }[c.requirement.basis] || '전월');
   function tiersText(c) {
     const t = E.sortedTiers(c);
     if (!t.length) return '실적 조건 없음';
-    return `${c.requirement.basis === 'curr' ? '당월' : '전월'} 실적 ` + t.map((x) => won(x.minSpend) + (x.monthlyCap ? `(한도 ${won(x.monthlyCap)})` : '')).join(' / ');
+    return `${basisLabel(c)} 실적 ` + t.map((x) => won(x.minSpend) + (x.monthlyCap ? `(한도 ${won(x.monthlyCap)})` : '')).join(' / ');
   }
   const status = (c, month) => E.performanceStatus(c, S.perfView(), month || E.monthKey());
 
@@ -270,7 +271,7 @@
           <button type="button" class="small" data-act="open-url">열기</button></div>
         <label>실적 기준</label>
         <div class="inline">
-          <select data-f="basis"><option value="prev" ${c.requirement.basis !== 'curr' ? 'selected' : ''}>전월 실적</option><option value="curr" ${c.requirement.basis === 'curr' ? 'selected' : ''}>당월 실적</option></select>
+          <select data-f="basis">${[['prev', '전월 실적'], ['curr', '당월 실적'], ['prev3', '직전 3개월 합계']].map(([v, l]) => `<option value="${v}" ${(c.requirement.basis || 'prev') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
           <span class="hint">달력 기준 한 달(1일~말일, 승인일)</span></div>
         <label>실적 구간</label>
         <div>
@@ -423,13 +424,17 @@
         const rec = S.perfRec(month, c.id) || { tier: null };
         const tiers = E.sortedTiers(c);
         const top = tiers.length ? tiers[tiers.length - 1].minSpend : 0;
-        const pct = top ? Math.min(100, Math.round((v.spent / top) * 100)) : 100;
-        let autoTier = -1; tiers.forEach((t, i) => { if (v.spent >= t.minSpend) autoTier = i; });
-        const autoLabel = !tiers.length ? '자동 (조건 없음)' : autoTier >= 0 ? `자동 (${autoTier + 1}구간)` : '자동 (미달)';
+        // 3개월 합계 기준 카드는 이 달 포함 3개월 합으로 판정
+        const three = c.requirement.basis === 'prev3';
+        const m1 = E.prevMonthKey(month), m2 = E.prevMonthKey(m1);
+        const judged = three ? v.spent + [m1, m2].reduce((s, m) => s + ((view[m] && view[m][c.id] && view[m][c.id].spent) || 0), 0) : v.spent;
+        const pct = top ? Math.min(100, Math.round((judged / top) * 100)) : 100;
+        let autoTier = -1; tiers.forEach((t, i) => { if (judged >= t.minSpend) autoTier = i; });
+        const autoLabel = !tiers.length ? '자동 (조건 없음)' : (autoTier >= 0 ? `자동 (${autoTier + 1}구간)` : '자동 (미달)') + (three ? ` · 3개월 ${won(judged)}` : '');
         const marks = tiers.map((t) => `<i style="left:${Math.round((t.minSpend / top) * 100)}%"></i>`).join('');
         return `<tr data-card="${c.id}">
           <td class="card-cell"><b>${esc(c.name)}</b></td>
-          <td data-label="구간">${tiers.length ? `${c.requirement.basis === 'curr' ? '당월' : '전월'} ${tiers.map((t) => won(t.minSpend)).join(' / ')}` : '-'}</td>
+          <td data-label="구간">${tiers.length ? `${basisLabel(c)} ${tiers.map((t) => won(t.minSpend)).join(' / ')}` : '-'}</td>
           <td data-label="사용액"><div><input type="number" inputmode="numeric" min="0" step="1000" data-p="spent" value="${v.override != null ? v.override : ''}" placeholder="${v.fromPayments} (기록 합계)">
             <div class="bar ${pct >= 100 ? 'done' : ''}"><span style="width:${pct}%"></span>${marks}</div>
             <div class="hint">${v.override != null ? '직접 입력값' : '결제 기록 합계(추정)'}</div></div></td>

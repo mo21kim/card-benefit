@@ -167,3 +167,18 @@ test('업종 매칭: 업종 이름을 품은 브랜드/세부 업종 키워드�
   const cafe = benefit({ keywords: ['카페'] });
   assert.equal(E.matchScore(cafe, E.parseQuery('스타벅스 라떼')), 2);
 });
+
+test('실적 기준 직전 3개월 합계(prev3)', () => {
+  const c = card({ requirement: { basis: 'prev3', tiers: [{ minSpend: 600000 }, { minSpend: 900000 }] } });
+  const rec = (spent) => ({ spent, manualTier: null, hasData: true });
+  const v = { '2026-09': { [c.id]: rec(300000) }, '2026-10': { [c.id]: rec(300000) }, '2026-11': { [c.id]: rec(350000) } };
+  const s = E.performanceStatus(c, v, '2026-12');
+  assert.equal(s.spent, 950000);
+  assert.equal(s.tier, 1);
+  assert.deepEqual(s.months, ['2026-11', '2026-10', '2026-09']);
+  // 지난달만 기록 → 합계가 모자라도 '미달'이 아니라 '모름'
+  const partial = E.performanceStatus(c, { '2026-11': { [c.id]: rec(350000) } }, '2026-12');
+  assert.equal(partial.status, 'unknown');
+  // 지난달 하나로 이미 넘으면 달성
+  assert.equal(E.performanceStatus(c, { '2026-11': { [c.id]: rec(700000) } }, '2026-12').tier, 0);
+});
