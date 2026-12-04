@@ -1,0 +1,8 @@
+{
+  "name": "card-benefit",
+  "private": true,
+  "description": "결제 문장을 입력하면 보유 카드 중 혜택이 가장 큰 카드를 추천하는 오프라인 웹앱",
+  "scripts": {
+    "test": "node --test test/"
+  }
+}

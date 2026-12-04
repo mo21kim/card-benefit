@@ -1,0 +1,5 @@
+# 개인 카드 데이터와 카드사 원본 자료는 저장소에 올리지 않음
+data/
+sources/
+node_modules/
+.idea/

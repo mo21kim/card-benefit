@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>카드 혜택 추천</title>
+  <meta name="theme-color" content="#2f6fed">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="카드혜택">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>💳 카드 혜택 추천</h1>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-view="chat" role="tab">추천</button>
+      <button class="tab" data-view="cards" role="tab">내 카드</button>
+      <button class="tab" data-view="perf" role="tab">실적</button>
+      <button class="tab" data-view="data" role="tab">백업·합치기</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- 추천(대화) -->
+    <section id="view-chat" class="view active">
+      <div id="chat-log" class="chat-log" aria-live="polite"></div>
+      <div class="chips" id="chips"></div>
+      <form id="chat-form" class="chat-form" autocomplete="off">
+        <input id="chat-input" type="text" placeholder="예) 스타벅스에서 아메리카노 결제 / GS25 8천원 / 주유 7만원" aria-label="결제 내용 입력">
+        <button type="submit" class="primary">보내기</button>
+      </form>
+    </section>
+
+    <!-- 내 카드 -->
+    <section id="view-cards" class="view">
+      <div class="view-head">
+        <h2>내 카드</h2>
+        <button id="btn-add-card" class="primary">+ 카드 추가</button>
+      </div>
+      <div id="card-list" class="card-list"></div>
+      <div id="card-editor" class="panel hidden"></div>
+    </section>
+
+    <!-- 실적 -->
+    <section id="view-perf" class="view">
+      <div class="view-head">
+        <h2>실적 관리</h2>
+        <label class="month-pick">월 <input type="month" id="perf-month"></label>
+      </div>
+      <p class="hint">사용액은 이 달의 결제 기록(실적 제외 항목 빼고)을 합친 <b>추정치</b>입니다. 카드사 앱이나 청구서로 확인한 금액을 넣으면 그 값을 씁니다(비우면 다시 자동).
+        달성 구간은 <b>자동</b>(사용액으로 판정)이거나 직접 고를 수 있습니다.</p>
+      <div id="perf-table"></div>
+      <h3>결제 기록</h3>
+      <div id="payment-list"></div>
+    </section>
+
+    <!-- 가져오기·백업 -->
+    <section id="view-data" class="view">
+      <div class="panel">
+        <h2>백업·합치기</h2>
+        <p class="hint">데이터는 이 브라우저에만 저장됩니다. PC와 휴대폰 사이에서는 한쪽에서 <b>백업 파일 저장</b>, 다른 쪽에서 <b>파일 합치기</b>를 하세요.
+          합치기는 덮어쓰지 않습니다. 카드는 더 최근에 고친 쪽이 남고, 결제 기록은 양쪽이 합쳐지며, 지운 카드·결제는 지운 쪽을 따릅니다.</p>
+        <p class="hint">Claude가 정리해 준 카드 정의 파일(<code>data/my-cards.json</code>)도 <b>파일 합치기</b>로 넣습니다. 같은 카드는 실적·결제 기록이 그대로 유지됩니다.</p>
+        <div class="row">
+          <button id="btn-export">백업 파일 저장(JSON)</button>
+          <label class="button">파일 합치기<input type="file" id="file-import" accept=".json,application/json" hidden></label>
+          <button id="btn-sample">예시 카드 넣기</button>
+          <button id="btn-reset" class="danger">전체 삭제</button>
+        </div>
+        <div id="merge-result" class="hint"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="js/engine.js"></script>
+  <script src="js/model.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    // 오프라인 동작 (http/https에서만, 파일로 열면 건너뜀)
+    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch((e) => console.warn('서비스워커 등록 실패', e)));
+    }
+  </script>
+</body>
+</html>
