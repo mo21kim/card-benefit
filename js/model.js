@@ -74,6 +74,15 @@
       excludeBenefited: !!rules.excludeBenefited,
     };
     out.benefits = (Array.isArray(out.benefits) ? out.benefits : []).map(sanitizeBenefit);
+    out.services = (Array.isArray(out.services) ? out.services : []).filter((s) => s && s.name).map((s) => ({
+      id: s.id || E.uid(),
+      name: String(s.name),
+      keywords: Array.isArray(s.keywords) ? s.keywords.map(String).filter(Boolean) : [],
+      detail: String(s.detail || ''),
+      condition: String(s.condition || ''),
+      requiresPerformance: s.requiresPerformance !== false,
+      minTier: Math.max(0, Number(s.minTier) || 0),
+    }));
     out.updatedAt = Number(out.updatedAt) || 0;
     return out;
   }

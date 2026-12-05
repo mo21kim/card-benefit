@@ -72,6 +72,15 @@ test('합치기: 카드는 최신 쪽, 결제는 합집합, 지운 항목은 되
   assert.equal(stats.paymentsAdded, 1);
 });
 
+test('카드 서비스(services) 정리: 이름 없는 항목 버리고 기본값 채움', () => {
+  const d = M.sanitize({ version: 2, cards: [{ id: 'c1', name: 'A', services: [{ name: '라운지', keywords: ['라운지'], minTier: '2' }, { detail: '이름 없음' }] }] });
+  assert.equal(d.cards[0].services.length, 1);
+  assert.equal(d.cards[0].services[0].minTier, 2);
+  assert.equal(d.cards[0].services[0].requiresPerformance, true);
+  assert.ok(d.cards[0].services[0].id);
+  assert.deepEqual(M.sanitize({ version: 2, cards: [{ id: 'c2', name: 'B' }] }).cards[0].services, []);
+});
+
 test('카드 순서: 저장된 순서대로 정렬, 합치기는 더 최근 순서를 쓰고 새 카드는 뒤에', () => {
   const cards = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }];
   const d = M.sanitize({ version: 2, cards, cardOrder: { ids: ['c', 'a', 'b'], updatedAt: 100 } });

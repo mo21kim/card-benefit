@@ -44,7 +44,7 @@
 
   // ------------------------------------------------------------ 대화
   const log = $('#chat-log');
-  const CHIPS = ['스타벅스에서 아메리카노 결제', 'GS25에서 8천원', '쿠팡 3만5천원', '주유 7만원', '실적', '도움말'];
+  const CHIPS = ['스타벅스에서 아메리카노 결제', 'GS25에서 8천원', '쿠팡 3만5천원', '주유 7만원', '공항 라운지', '실적', '도움말'];
   $('#chips').innerHTML = CHIPS.map((c) => `<button type="button" class="chip">${esc(c)}</button>`).join('');
   $('#chips').addEventListener('click', (e) => { if (e.target.classList.contains('chip')) ask(e.target.textContent); });
 
@@ -111,6 +111,8 @@
     if (/^(도움말|help|\?)$/.test(n)) return addMsg('bot', helpHtml());
     if (/^(실적|실적현황|이번달실적)$/.test(n)) return addMsg('bot', perfSummaryHtml());
     if (!S.data.cards.length) return greet();
+    const services = E.matchServices(S.data.cards, text, { perfView: S.perfView(), month: E.monthKey() });
+    if (services.length) return addMsg('bot', servicesHtml(services));
     const q = E.parseQuery(text, { keywords: E.allKeywords(S.data.cards), merchants: S.data.merchants });
     const msg = addMsg('bot', '');
     renderRecommendation(msg, q);
@@ -157,20 +159,23 @@
     let html = '';
     results.forEach((r, i) => {
       const b = r.best && r.best.applied;
+      // 설명은 지금 적용되는 조건만 (대상 가맹점 목록·구간별 값은 내 카드 탭에서)
+      const [head, ...rest] = b ? E.benefitLines(b) : [];
       const detail = b
-        ? `${esc(E.describeBenefit(b))} <span class="hint">· ${esc((b.keywords || []).join(', '))}</span>` +
-          (b.kind === '마일리지' && r.best.native ? ` <span class="hint">(${r.best.native.toLocaleString('ko-KR')}마일 × ${r.card.mileValue}원)</span>` : '') +
-          (r.best.notes.length ? `<br>⚠️ ${esc(r.best.notes.join(' · '))}` : '') +
-          (r.best.blocked && r.potential ? ` (달성 시 ${won(r.potential)})` : '')
-        : '해당 혜택 없음';
-      html += `<div class="rec ${i === 0 && r.value > 0 ? 'top' : ''} ${i >= SHOW ? 'hidden' : ''}">
+        ? `<div class="main">${esc(head)}` +
+          (b.kind === '마일리지' && r.best.native ? ` <span class="hint">(${r.best.native.toLocaleString('ko-KR')}마일 × ${r.card.mileValue}원)</span>` : '') + `</div>` +
+          rest.map((l) => `<div class="ln">${esc(l)}</div>`).join('') +
+          r.best.notes.map((n, j) => `<div class="warn">⚠️ ${esc(n)}${j === 0 && r.best.blocked && r.potential ? ` (달성 시 ${won(r.potential)})` : ''}</div>`).join('')
+        : '<div>해당 혜택 없음</div>';
+      const kind = b && r.value ? (b.kind || '할인') : '';
+      html += `<div class="rec ${i === 0 && r.value > 0 ? 'top' : ''} ${r.value ? '' : 'none'} ${i >= SHOW ? 'hidden' : ''}">
           <div class="rank">${i + 1}</div>
-          <div class="name">${esc(r.card.name)} ${perfBadge(r.perf)}</div>
-          <div class="value ${r.value ? '' : 'zero'}">${r.value ? won(r.value) : '0원'}</div>
+          <div class="name">${esc(r.card.name)}<div class="perf">${perfBadge(r.perf)}</div></div>
+          <div class="value ${r.value ? '' : 'zero'}">${r.value ? won(r.value) : '0원'}${kind ? `<small>${esc(kind)}</small>` : ''}</div>
           <div class="detail">${detail}</div>
           <div class="actions">
-            <button class="small" data-act="pay" data-idx="${i}">이 카드로 결제 기록</button>
-            ${safeUrl(r.card.url) ? `<button class="small" data-act="url" data-url="${esc(r.card.url)}">혜택 페이지</button>` : ''}
+            <button class="small ghost" data-act="pay" data-idx="${i}">결제 기록</button>
+            ${safeUrl(r.card.url) ? `<button class="small ghost" data-act="url" data-url="${esc(r.card.url)}">혜택 페이지 ↗</button>` : ''}
           </div>
         </div>`;
     });
@@ -178,11 +183,34 @@
     return html;
   }
 
+  /** 줄바꿈(\n)으로 나눈 글을 항목 줄로 (긴 줄이 접혀도 항목 경계가 보이게 들여쓰기) */
+  const linesHtml = (text) => String(text || '').split('\n').filter((l) => l.trim()).map((l) => `<div class="ln">${esc(l)}</div>`).join('');
+
+  /** 공항 라운지·발렛파킹 같은 서비스 답변 */
+  function servicesHtml(list) {
+    const ok = list.filter((x) => x.status === 'ok');
+    const head = ok.length
+      ? `<p><b>${esc(ok[0].card.name)}</b>의 <b>${esc(ok[0].service.name)}</b>을(를) 이용할 수 있어요.</p>`
+      : `<p>이 서비스가 있는 카드는 있지만, 지금 실적으로는 이용 가능한지 확인이 필요해요.</p>`;
+    const LABEL = { ok: ['met', '이용 가능'], unknown: ['unknown', '확인 필요'], blocked: ['unmet', '이용 불가'] };
+    const rows = list.map((x, i) => {
+      const [cls, label] = LABEL[x.status];
+      return `<div class="rec ${i === 0 && x.status === 'ok' ? 'top' : ''}">
+          <div class="rank">🛎</div>
+          <div class="name wide">${esc(x.card.name)} <span class="badge ${cls}">${label}</span></div>
+          <div class="detail"><div class="svc-name">${esc(x.service.name)}</div>${linesHtml(x.service.detail)}${x.service.condition ? `<div class="cond"><b>조건</b>${linesHtml(x.service.condition)}</div>` : ''}${x.reason ? `<div class="warn">⚠️ ${esc(x.reason)}</div>` : ''}</div>
+          ${safeUrl(x.card.url) ? `<div class="actions"><button class="small ghost" data-act="url" data-url="${esc(x.card.url)}">혜택 페이지</button></div>` : ''}
+        </div>`;
+    }).join('');
+    return head + rows;
+  }
+
   function helpHtml() {
     return `<p><b>이렇게 물어보세요</b></p>
       <p>• "스타벅스에서 아메리카노 결제" — 금액이 없으면 품목·업종으로 추정해요<br>
       • "이마트 12만원", "배민 2만5천원", "택시 1만2천원"<br>
       • "실적" — 이번 달 카드별 실적 현황<br>
+      • "공항 라운지", "발렛파킹" — 결제 할인이 아닌 카드 서비스와 이용 조건<br>
       • 추천 결과의 <b>이 카드로 결제 기록</b>을 누르면 실적과 월 한도 사용량이 쌓여요.</p>`;
   }
 
@@ -234,6 +262,7 @@
             ${perfBadge(status(c))}</div>
           <ul>${c.benefits.slice(0, 4).map((b) => `<li>${esc((b.keywords || []).join(', '))}: ${esc(E.describeBenefit(b))}</li>`).join('') || '<li>혜택 없음</li>'}
             ${c.benefits.length > 4 ? `<li>외 ${c.benefits.length - 4}개</li>` : ''}</ul>
+          ${(c.services || []).length ? `<ul class="services">${c.services.map((s) => `<li title="${esc(s.detail + (s.condition ? '\n조건: ' + s.condition : ''))}">🛎 ${esc(s.name)}${s.condition ? `<div class="hint">${linesHtml(s.condition)}</div>` : ''}</li>`).join('')}</ul>` : ''}
           <div class="row">
             <button class="small" data-edit="${c.id}">편집</button>
             ${safeUrl(c.url) ? `<a class="button small" href="${esc(c.url)}" target="_blank" rel="noopener">혜택 페이지</a>` : ''}

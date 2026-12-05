@@ -159,6 +159,25 @@ test('당월 실적 구간별 비율(byTier.rate): 100만원 넘으면 7%, 설�
   assert.equal(run({ spent: 1200000 }).value, 21000);
   assert.equal(run({ spent: 0, manualTier: 1 }).value, 21000); // 실적 탭에서 2구간 직접 지정
   assert.equal(E.describeBenefit(c.benefits[0]), '3% 캐시백 · 구간별 3%/7%');
+  // 추천 결과용 짧은 설명: 이번 구간에 맞춘 값만
+  assert.equal(E.describeBenefit(run({ spent: 1200000 }).best.applied, { compact: true }), '7% 캐시백');
+  const kb = benefit({ rate: 5, monthlyMax: 5000, minPayment: 10000, monthlyCount: 2, requiresPerformance: false, byTier: [null, { monthlyMax: 10000 }] });
+  assert.equal(E.describeBenefit(kb, { compact: true }), '5% 할인 · 월 5,000원 · 월 2회 · 10,000원 이상');
+  assert.deepEqual(E.benefitLines(kb), ['5% 할인', '월 최대 5,000원', '월 2회까지', '10,000원 이상 결제 시']);
+});
+
+test('서비스(라운지 등): 키워드로 찾고 실적 구간에 따라 이용 가능/확인 필요/불가', () => {
+  const lounge = { id: 's1', name: '공항 라운지', keywords: ['라운지'], detail: '', condition: '', requiresPerformance: true, minTier: 1 };
+  const c = card({ requirement: { basis: 'prev', tiers: [{ minSpend: 200000 }, { minSpend: 500000 }] }, services: [lounge] });
+  const free = card({ name: '무조건 카드', services: [Object.assign({}, lounge, { id: 's2', requiresPerformance: false })] });
+  const run = (rec) => E.matchServices([c, free], '공항 라운지 이용', { perfView: rec ? view('2026-11', c.id, rec) : {}, month: '2026-12' });
+  assert.equal(E.matchServices([c], '스타벅스 1만원', { perfView: {}, month: '2026-12' }).length, 0);
+  assert.deepEqual(run({ spent: 600000 }).map((x) => x.status), ['ok', 'ok']);
+  const low = run({ spent: 300000 }); // 1구간만 달성 → 2구간 서비스 불가, 실적 무관 카드가 먼저
+  assert.deepEqual(low.map((x) => [x.card.name, x.status]), [['무조건 카드', 'ok'], ['테스트 카드', 'blocked']]);
+  assert.match(low[1].reason, /500,000원 이상/);
+  assert.equal(run(null)[1].status, 'unknown');
+  assert.equal(run({ spent: 100000 })[1].status, 'blocked');
 });
 
 test('혜택 제외 키워드(exclude): 문장에 있으면 혜택 대상 아님', () => {

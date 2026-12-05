@@ -377,7 +377,7 @@
       id: uid(), name: name || '새 카드', issuer: detectIssuer(name || ''), last4: '', url: '', memo: '',
       requirement: { basis: 'prev', tiers: [] }, monthlyCap: null, mileValue: 15,
       perfRules: { exclude: DEFAULT_PERF_EXCLUDE.slice(), excludeBenefited: false },
-      benefits: [], updatedAt: 0,
+      benefits: [], services: [], updatedAt: 0,
     };
   }
 
@@ -538,13 +538,36 @@
     return formatWon(n);
   }
 
-  function describeBenefit(b) {
+  /**
+   * 혜택 설명. opts.compact: 추천 결과용 — 이번 달·이번 구간에 이미 맞춘 혜택(applied)이라
+   * 구간별·달별 값과 실적무관/통합한도 같은 부가 표시는 빼고 지금 조건만
+   */
+  /** 추천 결과용 줄 나눈 설명: [혜택률, 회당 최대, 월 최대, 월 횟수, 최소 결제] (지금 적용되는 값만) */
+  function benefitLines(b) {
+    const rate = b.type === 'percent' ? b.rate + '%'
+      : b.type === 'unit' ? formatWon(b.unit) + '당 ' + fmtNative(b, b.rate)
+      : fmtNative(b, b.rate);
+    const lines = [rate + ' ' + (b.kind || '할인')];
+    if (b.perUseMax) lines.push('회당 최대 ' + fmtNative(b, b.perUseMax));
+    if (b.monthlyMax) lines.push('월 최대 ' + fmtNative(b, b.monthlyMax));
+    if (b.monthlyCount) lines.push('월 ' + b.monthlyCount + '회까지');
+    if (b.minPayment) lines.push(formatWon(b.minPayment) + ' 이상 결제 시');
+    return lines;
+  }
+
+  function describeBenefit(b, opts) {
+    const compact = !!(opts && opts.compact);
     const rate = b.type === 'percent' ? b.rate + '%'
       : b.type === 'unit' ? formatWon(b.unit) + '당 ' + fmtNative(b, b.rate)
       : fmtNative(b, b.rate);
     const parts = [rate + ' ' + (b.kind || '할인')];
     if (b.perUseMax) parts.push('회당 ' + fmtNative(b, b.perUseMax));
     if (b.monthlyMax) parts.push('월 ' + fmtNative(b, b.monthlyMax));
+    if (compact) {
+      if (b.monthlyCount) parts.push('월 ' + b.monthlyCount + '회');
+      if (b.minPayment) parts.push(formatWon(b.minPayment) + ' 이상');
+      return parts.join(' · ');
+    }
     // 실적 구간마다 비율·금액이 바뀌면 구간별로 보여줌 (덮어쓰지 않은 구간은 기본값)
     const fmtRate = (r) => (b.type === 'percent' ? r + '%' : fmtNative(b, r));
     const tierRate = (b.byTier || []).map((t) => (t && num(t.rate) != null ? num(t.rate) : null));
@@ -615,6 +638,38 @@
     return results;
   }
 
+  /**
+   * 결제 할인이 아닌 서비스 (공항 라운지, 발렛파킹 등)
+   *  card.services: [{ id, name, keywords, detail, condition, requiresPerformance, minTier }]
+   *  문장에 서비스 키워드가 있으면 카드별 이용 가능 여부를 돌려줌
+   *  반환: [{ card, service, perf, status: 'ok'|'unknown'|'blocked', reason }] (이용 가능 → 확인 필요 → 불가 순, 같은 상태면 카드 순서)
+   */
+  function matchServices(cards, text, state) {
+    const n = norm(text);
+    if (!n) return [];
+    const month = (state && state.month) || monthKey();
+    const out = [];
+    (cards || []).forEach((card, order) => {
+      for (const s of card.services || []) {
+        if (!(s.keywords || []).some((k) => norm(k) && n.includes(norm(k)))) continue;
+        const perf = performanceStatus(card, state && state.perfView, month);
+        const tier = effectiveTier(perf);
+        const need = (s.minTier || 0) > 0 ? perf.tiers[s.minTier] : null;
+        const needText = need ? formatWon(need.minSpend) + ' 이상 실적 구간' : '';
+        let status = 'ok', reason = '';
+        if (s.requiresPerformance !== false && perf.status !== 'none') {
+          if (perf.status === 'unmet') { status = 'blocked'; reason = '실적 미달'; }
+          else if (need && perf.status === 'met' && tier < s.minTier) { status = 'blocked'; reason = needText + '에서만 제공'; }
+          else if (perf.status === 'unknown') { status = 'unknown'; reason = '실적 기록 없음 (확인 필요)' + (need ? ' · ' + needText + ' 필요' : ''); }
+          else if (perf.status === 'progress') { status = 'unknown'; reason = '당월 실적 채우는 중' + (need ? ' · ' + needText + ' 필요' : ''); }
+        }
+        out.push({ card, service: s, perf, status, reason, order });
+      }
+    });
+    const rank = { ok: 0, unknown: 1, blocked: 2 };
+    return out.sort((a, b) => rank[a.status] - rank[b.status] || a.order - b.order);
+  }
+
   function allKeywords(cards) {
     const set = new Set();
     for (const c of cards || []) for (const b of c.benefits || []) for (const k of b.keywords || []) if (k && k !== '*') set.add(k);
@@ -626,7 +681,7 @@
     norm, uid, parseWon, formatWon, monthKey, prevMonthKey,
     parseQuery, guessMerchantName, parseBenefitLine, parseBenefitText, detectIssuer,
     emptyBenefit, newCard, sortedTiers, countsForPerformance,
-    performanceStatus, effectiveTier, cardMonthlyCap, matchScore, benefitAtTier, benefitAtMonth, computeValue, describeBenefit,
-    recommend, allKeywords,
+    performanceStatus, effectiveTier, cardMonthlyCap, matchScore, benefitAtTier, benefitAtMonth, computeValue, describeBenefit, benefitLines,
+    recommend, matchServices, allKeywords,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
