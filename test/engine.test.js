@@ -148,6 +148,19 @@ test('달마다 다른 한도(byMonth): 11~12월만 월 한도 상향', () => {
   assert.equal(E.describeBenefit(run('2026-12', '2026-11').best.applied), '55% 할인 · 회당 3,300원 · 월 22,000원');
 });
 
+test('당월 실적 구간별 비율(byTier.rate): 100만원 넘으면 7%, 설명에 구간별 비율 표시', () => {
+  const c = card({
+    requirement: { basis: 'curr', tiers: [{ minSpend: 500000, monthlyCap: 30000 }, { minSpend: 1000000, monthlyCap: 50000 }] },
+    benefits: [benefit({ id: 'edu', keywords: ['학원'], kind: '캐시백', rate: 3, byTier: [null, { rate: 7 }] })],
+  });
+  const run = (rec) => E.recommend([c], q('영어학원 30만원'), { perfView: rec ? view('2026-12', c.id, rec) : {}, usage: {}, month: '2026-12' })[0];
+  assert.equal(run(null).value, 9000); // 실적 모름 → 1구간 가정
+  assert.equal(run({ spent: 600000 }).value, 9000);
+  assert.equal(run({ spent: 1200000 }).value, 21000);
+  assert.equal(run({ spent: 0, manualTier: 1 }).value, 21000); // 실적 탭에서 2구간 직접 지정
+  assert.equal(E.describeBenefit(c.benefits[0]), '3% 캐시백 · 구간별 3%/7%');
+});
+
 test('혜택 제외 키워드(exclude): 문장에 있으면 혜택 대상 아님', () => {
   const b = benefit({ keywords: ['스타벅스'], rate: 55, exclude: ['충전', '백화점'] });
   assert.equal(E.matchScore(b, E.parseQuery('스타벅스 카드 충전 5만원')), 0);

@@ -545,8 +545,13 @@
     const parts = [rate + ' ' + (b.kind || '할인')];
     if (b.perUseMax) parts.push('회당 ' + fmtNative(b, b.perUseMax));
     if (b.monthlyMax) parts.push('월 ' + fmtNative(b, b.monthlyMax));
+    // 실적 구간마다 비율·금액이 바뀌면 구간별로 보여줌 (덮어쓰지 않은 구간은 기본값)
+    const fmtRate = (r) => (b.type === 'percent' ? r + '%' : fmtNative(b, r));
+    const tierRate = (b.byTier || []).map((t) => (t && num(t.rate) != null ? num(t.rate) : null));
+    if (tierRate.some((x) => x != null)) parts.push('구간별 ' + tierRate.map((x) => fmtRate(x != null ? x : b.rate)).join('/'));
     const tierMax = (b.byTier || []).map((t) => (t && num(t.monthlyMax) != null ? fmtNative(b, t.monthlyMax) : null));
-    if (tierMax.some(Boolean)) parts.push('구간별 월 ' + tierMax.map((x) => x || '-').join('/'));
+    const baseMax = b.monthlyMax ? fmtNative(b, b.monthlyMax) : '-';
+    if (tierMax.some(Boolean)) parts.push('구간별 월 ' + tierMax.map((x) => x || baseMax).join('/'));
     for (const o of b.byMonth || []) {
       if (o && Array.isArray(o.months) && num(o.monthlyMax) != null) parts.push(o.months.join('·') + '월은 월 ' + fmtNative(b, o.monthlyMax));
     }
