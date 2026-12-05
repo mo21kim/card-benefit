@@ -72,6 +72,24 @@ test('합치기: 카드는 최신 쪽, 결제는 합집합, 지운 항목은 되
   assert.equal(stats.paymentsAdded, 1);
 });
 
+test('카드 순서: 저장된 순서대로 정렬, 합치기는 더 최근 순서를 쓰고 새 카드는 뒤에', () => {
+  const cards = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }];
+  const d = M.sanitize({ version: 2, cards, cardOrder: { ids: ['c', 'a', 'b'], updatedAt: 100 } });
+  assert.deepEqual(d.cards.map((c) => c.id), ['c', 'a', 'b']);
+
+  // 카드 정의 파일(순서 없음)을 합쳐도 내 순서 유지, 새 카드는 맨 뒤
+  const defs = { version: 2, cards: [{ id: 'a', name: 'A2', updatedAt: 5 }, { id: 'n', name: 'New', updatedAt: 5 }] };
+  let r = M.merge(d, defs).data;
+  assert.deepEqual(r.cards.map((c) => c.id), ['c', 'a', 'b', 'n']);
+
+  // 다른 기기에서 더 최근에 바꾼 순서가 이김 (그 기기에 없는 카드는 뒤에)
+  r = M.merge(r, { version: 2, cards: [], cardOrder: { ids: ['b', 'c'], updatedAt: 200 } }).data;
+  assert.deepEqual(r.cards.map((c) => c.id), ['b', 'c', 'a', 'n']);
+  // 더 오래된 순서는 무시
+  r = M.merge(r, { version: 2, cards: [], cardOrder: { ids: ['a', 'b', 'c'], updatedAt: 50 } }).data;
+  assert.deepEqual(r.cards.map((c) => c.id), ['b', 'c', 'a', 'n']);
+});
+
 test('합치기: 카드 정의 파일(카드만 있음)을 넣어도 기존 실적·결제 유지', () => {
   const local = M.sanitize({ version: 2, cards: [{ id: 'woori-1', name: '옛 정의', updatedAt: 1 }], payments: [{ id: 'p1', month: '2026-12', cardId: 'woori-1', amount: 5000 }] });
   const defs = { version: 2, cards: [{ id: 'woori-1', name: '새 정의', updatedAt: 1000, requirement: { tiers: [{ minSpend: 400000, monthlyCap: 20000 }] } }] };

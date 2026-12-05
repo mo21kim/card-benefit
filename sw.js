@@ -4,7 +4,7 @@
  *  - 코드를 바꾸면 VERSION을 올린다 → 옛 캐시 삭제
  * 카드·실적 데이터는 localStorage에 있으므로 여기서 다루지 않는다.
  */
-const VERSION = 'v2';
+const VERSION = 'v4';
 const CACHE = 'card-benefit-' + VERSION;
 const FILES = [
   './',

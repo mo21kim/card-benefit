@@ -220,9 +220,16 @@
     if (!S.data.cards.length) {
       list.innerHTML = `<div class="empty">등록된 카드가 없습니다. 「+ 카드 추가」 또는 「백업·합치기」 탭에서 카드 정의 파일을 합치세요.</div>`;
     } else {
-      list.innerHTML = S.data.cards.map((c) => `
+      const last = S.data.cards.length - 1;
+      list.innerHTML = S.data.cards.map((c, i) => `
         <div class="card-item">
-          <div class="title">${esc(c.name)}${c.last4 ? ` <span class="hint">(${esc(c.last4)})</span>` : ''}</div>
+          <div class="title-row">
+            <div class="title">${esc(c.name)}${c.last4 ? ` <span class="hint">(${esc(c.last4)})</span>` : ''}</div>
+            <div class="move">
+              <button class="small" data-move="-1" data-id="${c.id}" ${i === 0 ? 'disabled' : ''} aria-label="${esc(c.name)} 위로" title="위로">▲</button>
+              <button class="small" data-move="1" data-id="${c.id}" ${i === last ? 'disabled' : ''} aria-label="${esc(c.name)} 아래로" title="아래로">▼</button>
+            </div>
+          </div>
           <div class="sub">${esc(c.issuer || '카드사 미지정')} · ${esc(tiersText(c))}${c.monthlyCap ? ` · 통합한도 ${won(c.monthlyCap)}` : ''}
             ${perfBadge(status(c))}</div>
           <ul>${c.benefits.slice(0, 4).map((b) => `<li>${esc((b.keywords || []).join(', '))}: ${esc(E.describeBenefit(b))}</li>`).join('') || '<li>혜택 없음</li>'}
@@ -238,6 +245,15 @@
   $('#card-list').addEventListener('click', (e) => {
     const ed = e.target.closest('[data-edit]');
     const del = e.target.closest('[data-del]');
+    const mv = e.target.closest('[data-move]');
+    if (mv && S.moveCard(mv.dataset.id, Number(mv.dataset.move))) {
+      renderCards();
+      // 같은 카드의 같은 버튼에 포커스를 남겨 연달아 옮길 수 있게
+      const again = $(`#card-list [data-id="${mv.dataset.id}"][data-move="${mv.dataset.move}"]`);
+      if (again && !again.disabled) again.focus();
+      else { const other = $(`#card-list [data-id="${mv.dataset.id}"]:not([disabled])`); if (other) other.focus(); }
+      return;
+    }
     if (ed) openEditor(S.card(ed.dataset.edit));
     if (del) {
       const c = S.card(del.dataset.del);

@@ -29,6 +29,17 @@
       Store.save();
       return c;
     },
+    /** 카드를 delta칸(-1 위, +1 아래) 옮기고 순서를 저장 */
+    moveCard(id, delta) {
+      const i = data.cards.findIndex((c) => c.id === id);
+      const j = i + delta;
+      if (i < 0 || j < 0 || j >= data.cards.length) return false;
+      const [c] = data.cards.splice(i, 1);
+      data.cards.splice(j, 0, c);
+      data.cardOrder = { ids: data.cards.map((x) => x.id), updatedAt: Date.now() };
+      Store.save();
+      return true;
+    },
     removeCard(id) {
       data.cards = data.cards.filter((c) => c.id !== id);
       data.tombstones[id] = Date.now();

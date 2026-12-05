@@ -10,6 +10,7 @@
  *   payments:   [ { id, date, month, cardId, benefitId, amount, value, native, inCap, countsForPerf, text, merchant, category } ]
  *   merchants:  [ { name, category, updatedAt } ]                // 사용자가 알려준 가맹점 → 업종
  *   tombstones: { id: 삭제시각 }                                   // 합치기에서 지운 카드·결제가 되살아나지 않게
+ *   cardOrder:  { ids: [cardId], updatedAt }                     // 사용자가 정한 카드 순서 (목록에 없는 카드는 뒤에)
  * }
  *
  * 이번 달 사용액·혜택 사용량은 저장하지 않고 결제 기록에서 계산한다 (기기 간 합치기가 단순해짐).
@@ -20,7 +21,16 @@
   const VERSION = 2;
 
   function empty() {
-    return { version: VERSION, cards: [], perf: {}, payments: [], merchants: [], tombstones: {} };
+    return { version: VERSION, cards: [], perf: {}, payments: [], merchants: [], tombstones: {}, cardOrder: { ids: [], updatedAt: 0 } };
+  }
+
+  /** cardOrder.ids 순서로 카드 정렬. 목록에 없는 카드는 원래 순서대로 뒤에 */
+  function orderCards(cards, ids) {
+    const pos = new Map((ids || []).map((id, i) => [id, i]));
+    return cards
+      .map((c, i) => ({ c, k: pos.has(c.id) ? pos.get(c.id) : ids.length + i }))
+      .sort((a, b) => a.k - b.k)
+      .map((x) => x.c);
   }
 
   const numOrNull = (v) => (v == null || v === '' || isNaN(Number(v)) ? null : Number(v));
@@ -91,6 +101,9 @@
       .filter((m) => m && m.name && m.category)
       .map((m) => ({ name: String(m.name), category: String(m.category), updatedAt: Number(m.updatedAt) || 0 }));
     out.tombstones = Object.assign({}, obj(src.tombstones));
+    const order = obj(src.cardOrder);
+    out.cardOrder = { ids: Array.isArray(order.ids) ? order.ids.map(String) : [], updatedAt: Number(order.updatedAt) || 0 };
+    out.cards = orderCards(out.cards, out.cardOrder.ids);
 
     const isV1 = !src.version || src.version < 2;
     for (const [month, byCard] of Object.entries(obj(src.perf))) {
@@ -169,6 +182,8 @@
       else if (c.updatedAt > out.cards[cardIdx.get(c.id)].updatedAt) { out.cards[cardIdx.get(c.id)] = c; stats.cardsUpdated++; }
     }
     out.cards = out.cards.filter((c) => !dead(c.id, c.updatedAt));
+    if (inc.cardOrder.updatedAt > out.cardOrder.updatedAt) out.cardOrder = inc.cardOrder;
+    out.cards = orderCards(out.cards, out.cardOrder.ids);
 
     const payIds = new Set(out.payments.map((p) => p.id));
     for (const p of inc.payments) {
@@ -193,5 +208,5 @@
     return { data: out, stats };
   }
 
-  global.CardModel = { VERSION, empty, sanitize, sanitizeCard, sanitizeBenefit, perfView, usageFor, merge };
+  global.CardModel = { VERSION, empty, sanitize, sanitizeCard, sanitizeBenefit, orderCards, perfView, usageFor, merge };
 })(typeof window !== 'undefined' ? window : globalThis);
